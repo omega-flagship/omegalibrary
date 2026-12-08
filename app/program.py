@@ -28,11 +28,43 @@ MIND_CALLS_PER_MINUTE = 30
 PAGE_RANGE = 50
 
 
-def _data():
+NOT_SET_UP = "Library isn't set up on this hive yet"
+SET_UP_HOW = "A hive operator sets the library up. Until then there is nothing to search or read here."
+
+
+class NotSetUp(Exception):
+    """No library data on this hive: answered as a plain notice, never as an error with details."""
+
+
+def _data_dir():
+    """The configured data folder, or None when OMEGALIBRARY_DATA is unset or not a folder."""
     d = os.environ.get("OMEGALIBRARY_DATA")
-    if not d or not pathlib.Path(d).is_dir():
-        raise RuntimeError("OmegaLibrary is not set up on this hive (OMEGALIBRARY_DATA)")
+    return d if d and pathlib.Path(d).is_dir() else None
+
+
+def status():
+    """Whether the library can be used here: {"ready": bool, "message"?}. Ready means a data folder with a shelf that
+    has at least one source; nothing here reads a source's content."""
+    d = _data_dir()
+    try:
+        ready = d is not None and bool(api.shelf_ready(d))
+    except Exception:   # an unreadable or half-built shelf is not ready, never a crash
+        ready = False
+    return {"ready": True} if ready else {"ready": False, "message": NOT_SET_UP}
+
+
+def _data():
+    d = _data_dir()
+    if d is None or not status()["ready"]:
+        raise NotSetUp()
     return d
+
+
+def _not_set_up_view():
+    return {"revision": "not-set-up", "title": "OmegaLibrary", "suggested_stage": "unfold",
+            "items": [{"id": "notice:not-set-up", "kind": "notice", "label": NOT_SET_UP, "text": SET_UP_HOW,
+                       "status": "current"}],
+            "links": [], "notes": [NOT_SET_UP + "."]}
 
 
 def _who(ctx):
@@ -47,12 +79,16 @@ def _who(ctx):
 
 
 def home_swarms():
+    if not status()["ready"]:
+        return []   # not set up: no swarm is advertised as its home
     return sorted({s.strip() for s in os.environ.get("OMEGALIBRARY_SWARMS", "").split(",") if s.strip()})
 
 
 def describe():
     return {
         "contract": "0.1",
+        # readiness, for hosts that read it (contract 0.1 hosts ignore unknown keys): not ready until a shelf exists
+        "status": status(),
         "kinds": [
             {"id": "source", "label": "Source", "role": "source"},
             {"id": "pages", "label": "Pages", "role": "other"},
@@ -138,7 +174,11 @@ def _start(data, swarm, note=None):
 
 
 def view(ctx, focus=None, stage=None):
-    data, swarm = _data(), _who(ctx)
+    try:
+        data = _data()
+    except NotSetUp:
+        return _not_set_up_view()
+    swarm = _who(ctx)
     if not focus:
         return _start(data, swarm)
     try:
@@ -206,7 +246,11 @@ def view(ctx, focus=None, stage=None):
 
 
 def read(ctx, query, params):
-    data, swarm = _data(), _who(ctx)
+    try:
+        data = _data()
+    except NotSetUp:
+        return {"status": "not_set_up", "message": NOT_SET_UP}
+    swarm = _who(ctx)
     if query == "shelf":
         return api.shelf_list(data, swarm)
     if query == "search":
@@ -234,7 +278,11 @@ def _rate_ok(data, actor_id):
 
 
 async def act(ctx, action, items, params):
-    data, swarm = _data(), _who(ctx)
+    try:
+        data = _data()
+    except NotSetUp:
+        return {"status": "refused", "message": NOT_SET_UP}
+    swarm = _who(ctx)
     actor = getattr(ctx, "actor", None) or {}
     if action in ("library_search", "library_read"):
         if actor.get("kind") == "mind":

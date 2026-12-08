@@ -61,6 +61,11 @@ def visible_collections(data_dir, who):
     return out
 
 
+def shelf_ready(data_dir):
+    """True when the shelf has at least one current source (a manifest entry whose bytes are recorded); reads no content."""
+    return bool(Shelf(data_dir).current())
+
+
 def _visible_entries(data_dir, who):
     shelf = Shelf(data_dir)
     allowed = visible_collections(data_dir, who)
