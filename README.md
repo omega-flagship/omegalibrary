@@ -79,6 +79,10 @@ pin it with `HIVE_APP_PINS`, including `tools/bundle.lock.json` in `files`. Do n
 `HIVE_SANDBOX_RUN_APPS`: extraction runs only from the operator command line. Full steps: `docs/DESIGN.md`,
 "Install as a pinned app".
 
+Without a data folder, or with a shelf that has no source yet, the app does not fail: people see a plain "Library isn't
+set up on this hive yet" page, searches, reads and mind actions answer the same notice, `status()` and `describe()["status"]`
+report `ready: false`, and `home_swarms()` advertises no home.
+
 ## How it plugs into OmegaHive
 
 OmegaHive loads apps ("Dot programs") from the folders in `HIVE_PLUGIN_DIRS`. For OmegaLibrary that folder is
